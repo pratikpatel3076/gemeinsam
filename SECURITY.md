@@ -38,6 +38,7 @@ These controls are mandatory for any non-local deployment:
 ## Accepted residual risks
 
 - `ecdsa 0.19.2` (`PYSEC-2026-1325`) has no fixed release. The vulnerable `sign_digest()` path is not used by this application.
-- `python-jose 3.5.0` (`PYSEC-2026-4298`) has no fixed release. Tokens use only HS256 with server-controlled secrets; the application does not accept asymmetric keys as HMAC secrets. Both advisories are ignored by ID in CI so new findings still fail the build.
+- `python-jose 3.5.0` (`PYSEC-2026-4298`) has no fixed release. Tokens use only HS256 with server-controlled secrets; the application does not accept asymmetric keys as HMAC secrets.
+- `pillow 13.0.0` (`CVE-2026-137940`) has no fixed release. Only `ImageMath` is affected, and neither this application nor its installed packages use it. All three advisories are ignored by ID in CI so new findings still fail the build.
 - CRM calendar webhook signature compatibility with the vendor's exact algorithm is not yet verified.
 - The 96 flagged rows in `docs/security/route-matrix.md` were reviewed before the FastAPI upgrade and have not been revalidated against the current 870-route matrix.
