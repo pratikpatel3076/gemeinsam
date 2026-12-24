@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.deps import get_current_user, get_db
+from app.core.deps import RequirePermission, get_db
 from app.models.employee import Employee
 from app.models.user import User
 
@@ -31,7 +31,7 @@ def search_users(
     q: str = Query("", max_length=100),
     limit: int = Query(10, ge=1, le=25),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("crm_view", "crm_manage", "crm_admin")),
 ):
     company_id = _user_company_id(current_user)
     term = q.strip().lower()

@@ -303,7 +303,8 @@ def verify_mfa_login(data: MFAVerifyRequest, request: Request, response: Respons
     if data.method == "totp" and method:
         valid = verify_totp(method.secret or method.secret_ref or "", data.code)
     elif data.method == "recovery" and method:
-        codes = method.recovery_codes_json or []
+        # Copied, because a change inside the loaded JSON is not seen as a change and never saved
+        codes = [dict(item) for item in method.recovery_codes_json or []]
         for item in codes:
             if not item.get("used") and verify_recovery_code(data.code, item.get("hash", "")):
                 item["used"] = True

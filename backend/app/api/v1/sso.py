@@ -60,7 +60,8 @@ async def initiate_sso(provider_id: int, next: str = Query("/dashboard"), db: Se
         state=state,
         nonce=nonce,
         code_verifier=verifier,
-        relay_state=next or "/dashboard",
+        # Appended to our own origin with the tokens: "@evil.example" would change the host.
+        relay_state=next if next.startswith("/") else "/dashboard",
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
     )
     db.add(session)

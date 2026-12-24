@@ -112,6 +112,39 @@ def test_scheduled_leave_accruals_are_idempotent(db):
     assert balance.allocated == Decimal("1.0")
 
 
+@pytest.mark.parametrize("frequency", ["annual", "monthly"])
+def test_leave_set_by_hr_for_next_year_replaces_the_automatic_credit(client, db, frequency):
+    from app.crud.crud_leave import allocate_leave_balance, run_scheduled_leave_accruals
+
+    emp, lt, _ = _create_employee_with_leave(db, client, {})
+    lt.accrual_frequency = frequency
+    year = date.today().year + 1
+    balance = allocate_leave_balance(db, emp.id, lt.id, year, Decimal("15"))
+
+    for month in range(1, 13):
+        run_scheduled_leave_accruals(db, date(year, month, 1))
+    db.refresh(balance)
+    assert balance.allocated == Decimal("15")
+
+
+def test_leave_set_by_hr_during_the_year(client, db):
+    from app.crud.crud_leave import allocate_leave_balance, run_scheduled_leave_accruals
+
+    emp, lt, _ = _create_employee_with_leave(db, client, {})
+    year = date.today().year
+    balance = allocate_leave_balance(db, emp.id, lt.id, year, Decimal("15"))
+    run_scheduled_leave_accruals(db, date(year, 1, 15))
+    db.refresh(balance)
+    assert balance.allocated == Decimal("15"), "a yearly credit must not come on top"
+
+    lt.accrual_frequency = "monthly"
+    lt.days_allowed = Decimal("12")
+    db.commit()
+    run_scheduled_leave_accruals(db, date(year, 12, 1))
+    db.refresh(balance)
+    assert balance.allocated == Decimal("16"), "a correction must not stop later monthly credits"
+
+
 def test_leave_accrual_celery_beat_is_registered():
     from app.worker import celery_app
 
@@ -398,3 +431,50 @@ def test_leave_ledger_tracks_apply_and_cancel(client, db):
 
     balance = db.query(LeaveBalance).filter_by(employee_id=emp.id, leave_type_id=lt.id).first()
     assert balance.pending == Decimal("0")
+
+
+def test_january_leave_can_be_booked_before_next_years_credit(client, db):
+    from app.crud.crud_leave import get_leave_balance, run_scheduled_leave_accruals
+
+    emp, lt, user = _create_employee_with_leave(db, client, {})
+    login = client.post("/api/v1/auth/login", json={"email": user.email, "password": "Test@123"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    next_year = date.today().year + 1
+
+    def apply(first, last):
+        return client.post("/api/v1/leave/apply", json={
+            "leave_type_id": lt.id, "from_date": first.isoformat(), "to_date": last.isoformat(), "reason": "New Year",
+        }, headers=headers)
+
+    assert apply(date(next_year, 1, 4), date(next_year, 1, 6)).status_code == 201
+    assert "insufficient" in apply(date(next_year, 2, 1), date(next_year, 2, 19)).json()["detail"].lower()
+
+    # The normal credit in January must not come on top of it.
+    run_scheduled_leave_accruals(db, date(next_year, 1, 1))
+    balance = get_leave_balance(db, emp.id, lt.id, next_year)
+    db.refresh(balance)
+    assert (balance.allocated, balance.pending) == (Decimal("21"), Decimal("3"))
+    this_year = get_leave_balance(db, emp.id, lt.id, next_year - 1)
+    assert (this_year.allocated, this_year.pending) == (Decimal("21"), Decimal("0"))
+
+
+def test_booking_ahead_credits_only_that_employee_and_leave_type(client, db):
+    from app.models.employee import Employee
+    from app.models.leave import LeaveBalance
+
+    emp, lt, user = _create_employee_with_leave(db, client, {})
+    colleague = Employee(
+        employee_id=f"COLLEAGUE{id(db)}", first_name="A", last_name="Colleague", date_of_joining=date(2023, 1, 1), status="Active",
+    )
+    db.add(colleague)
+    db.flush()
+    db.add(LeaveBalance(employee_id=colleague.id, leave_type_id=lt.id, year=date.today().year, allocated=Decimal("21")))
+    db.commit()
+    login = client.post("/api/v1/auth/login", json={"email": user.email, "password": "Test@123"})
+    day = date(date.today().year + 1, 1, 4).isoformat()
+    response = client.post("/api/v1/leave/apply", json={
+        "leave_type_id": lt.id, "from_date": day, "to_date": day, "reason": "New Year",
+    }, headers={"Authorization": f"Bearer {login.json()['access_token']}"})
+    assert response.status_code == 201
+    credited = db.query(LeaveBalance).filter(LeaveBalance.year == date.today().year + 1).all()
+    assert [balance.employee_id for balance in credited] == [emp.id]

@@ -263,6 +263,13 @@ def decide_task(task_id: int, data: WorkflowTaskDecision, db: Session = Depends(
     task = db.query(WorkflowTask).filter(WorkflowTask.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Workflow task not found")
+    role_name = current_user.role.name if current_user.role else None
+    if not (
+        current_user.is_superuser
+        or task.assigned_to_user_id == current_user.id
+        or (task.assigned_role and task.assigned_role == role_name)
+    ):
+        raise HTTPException(status_code=403, detail="This task is not assigned to you")
     task.status = "Completed"
     task.decision = data.decision
     task.decision_reason = data.reason

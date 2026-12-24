@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from app.core.deps import get_db, get_current_user, RequirePermission
 from app.models.user import User
@@ -16,6 +16,20 @@ from app.schemas.helpdesk import (
 )
 
 router = APIRouter(prefix="/helpdesk", tags=["HR Helpdesk"])
+
+
+def _is_helpdesk_staff(user: User) -> bool:
+    return user.is_superuser or any(p.name == "helpdesk_manage" for p in (user.role.permissions if user.role else []))
+
+
+def _load_visible_ticket(db: Session, ticket_id: int, user: User) -> HelpdeskTicket:
+    ticket = db.query(HelpdeskTicket).filter(HelpdeskTicket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    is_requester = user.employee and ticket.employee_id == user.employee.id
+    if not (_is_helpdesk_staff(user) or is_requester or ticket.assigned_to == user.id):
+        raise HTTPException(status_code=403, detail="Not authorized to access this ticket")
+    return ticket
 
 
 @router.get("/categories")
@@ -83,6 +97,9 @@ def list_tickets(
     current_user: User = Depends(get_current_user),
 ):
     q = db.query(HelpdeskTicket)
+    if not _is_helpdesk_staff(current_user):
+        own_employee_id = current_user.employee.id if current_user.employee else None
+        q = q.filter(or_(HelpdeskTicket.employee_id == own_employee_id, HelpdeskTicket.assigned_to == current_user.id))
     if my_tickets and current_user.employee:
         q = q.filter(HelpdeskTicket.employee_id == current_user.employee.id)
     if assigned_to_me:
@@ -100,10 +117,7 @@ def get_ticket(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    ticket = db.query(HelpdeskTicket).filter(HelpdeskTicket.id == ticket_id).first()
-    if not ticket:
-        raise HTTPException(status_code=404, detail="Ticket not found")
-    return ticket
+    return _load_visible_ticket(db, ticket_id, current_user)
 
 
 @router.put("/tickets/{ticket_id}/status")
@@ -309,6 +323,7 @@ def add_reply(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _load_visible_ticket(db, ticket_id, current_user)
     reply = HelpdeskReply(
         ticket_id=ticket_id,
         user_id=current_user.id,
@@ -327,6 +342,7 @@ def get_replies(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _load_visible_ticket(db, ticket_id, current_user)
     return db.query(HelpdeskReply).filter(
         HelpdeskReply.ticket_id == ticket_id,
         HelpdeskReply.is_internal == False,

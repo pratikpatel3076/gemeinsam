@@ -95,14 +95,25 @@ def _employee_eligible_for_leave_type(employee: Employee, leave_type: LeaveType,
     return True
 
 
-def run_scheduled_leave_accruals(db: Session, run_date: date | None = None, created_by: int | None = None) -> dict:
+def run_scheduled_leave_accruals(
+    db: Session,
+    run_date: date | None = None,
+    created_by: int | None = None,
+    employee_id: int | None = None,
+    leave_type_id: int | None = None,
+) -> dict:
     run_date = run_date or date.today()
     year = run_date.year
     credited = 0
     skipped = 0
 
-    leave_types = db.query(LeaveType).filter(LeaveType.is_active == True).all()
-    employees = db.query(Employee).filter(Employee.status.in_(["Active", "Probation"]), Employee.deleted_at.is_(None)).all()
+    leave_types = db.query(LeaveType).filter(LeaveType.is_active == True)
+    employees = db.query(Employee).filter(Employee.status.in_(["Active", "Probation"]), Employee.deleted_at.is_(None))
+    if leave_type_id is not None:
+        leave_types = leave_types.filter(LeaveType.id == leave_type_id)
+    if employee_id is not None:
+        employees = employees.filter(Employee.id == employee_id)
+    leave_types, employees = leave_types.all(), employees.all()
 
     for leave_type in leave_types:
         frequency = (leave_type.accrual_frequency or "annual").lower()
@@ -133,7 +144,14 @@ def run_scheduled_leave_accruals(db: Session, run_date: date | None = None, crea
                 LeaveBalanceLedger.transaction_type == "scheduled_accrual",
                 LeaveBalanceLedger.reason == reason,
             ).first()
-            if already_credited:
+            # A number set by HR replaces the automatic credit. For leave credited in parts,
+            # only a number set before the year began does; a later one is just a correction.
+            set_by_hr = any(
+                entry.transaction_type == "allocation_adjustment"
+                and (frequency == "annual" or entry.created_at.year < year)
+                for entry in balance.ledger_entries
+            )
+            if already_credited or set_by_hr:
                 skipped += 1
                 continue
 
@@ -248,7 +266,13 @@ def create_leave_request(db: Session, employee_id: int, data: dict) -> LeaveRequ
 
     # Check balance
     year = from_date.year
-    balance = get_leave_balance(db, employee_id, data["leave_type_id"], year)
+    leave_type_id = data["leave_type_id"]
+    balance = get_leave_balance(db, employee_id, leave_type_id, year)
+    if not balance and year == date.today().year + 1 and get_leave_balance(db, employee_id, leave_type_id, year - 1):
+        # Next year's first credit normally comes in January. Give it now, so that
+        # January leave can be booked in December; the January run then skips it.
+        run_scheduled_leave_accruals(db, date(year, 1, 1), employee_id=employee_id, leave_type_id=leave_type_id)
+        balance = get_leave_balance(db, employee_id, leave_type_id, year)
     if not balance:
         raise ValueError("No leave balance allocated for this leave type and year")
 

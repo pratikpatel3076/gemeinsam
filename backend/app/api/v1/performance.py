@@ -93,6 +93,17 @@ def create_goal(
     return goal
 
 
+def _load_visible_goal(db: Session, goal_id: int, user: User) -> PerformanceGoal:
+    goal = db.query(PerformanceGoal).filter(PerformanceGoal.id == goal_id).first()
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    is_owner = user.employee and goal.employee_id == user.employee.id
+    can_manage = any(p.name == "performance_manage" for p in (user.role.permissions if user.role else []))
+    if not (user.is_superuser or is_owner or can_manage):
+        raise HTTPException(status_code=403, detail="Not authorized to access this goal")
+    return goal
+
+
 @router.put("/goals/{goal_id}", response_model=PerformanceGoalSchema)
 def update_goal(
     goal_id: int,
@@ -100,9 +111,7 @@ def update_goal(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    goal = db.query(PerformanceGoal).filter(PerformanceGoal.id == goal_id).first()
-    if not goal:
-        raise HTTPException(status_code=404, detail="Goal not found")
+    goal = _load_visible_goal(db, goal_id, current_user)
     for k, v in data.model_dump(exclude_unset=True).items():
         setattr(goal, k, v)
     db.commit()
@@ -176,6 +185,7 @@ def create_goal_check_in(
 
 @router.get("/goals/{goal_id}/check-ins", response_model=List[GoalCheckInSchema])
 def list_goal_check_ins(goal_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    _load_visible_goal(db, goal_id, current_user)
     return db.query(GoalCheckIn).filter(GoalCheckIn.goal_id == goal_id).order_by(GoalCheckIn.checked_in_at.desc()).all()
 
 
