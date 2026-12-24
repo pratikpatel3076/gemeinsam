@@ -66,7 +66,7 @@ from app.models.user import User
 
 router = APIRouter(prefix="/ai-agents", tags=["AI Agents"])
 
-AI_ENGINE_PLACEHOLDER = "AI engine is not connected yet. Message saved successfully."
+AI_ENGINE_PLACEHOLDER = "Message saved."
 
 
 def _request_ip(request: Request) -> str | None:

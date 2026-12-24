@@ -226,6 +226,12 @@ class AiApprovalExecutorService:
         data = approval.proposed_action_json
         if not isinstance(data, dict):
             raise ValueError("Invalid proposed action JSON")
+        # Propose tools wrap their fields in "draft" or "proposed_action".
+        input_data = data.get("input")
+        if isinstance(input_data, dict):
+            for key in ("draft", "proposed_action"):
+                if isinstance(input_data.get(key), dict):
+                    return {**data, "input": input_data[key]}
         return data
 
     def _validate_proposed_action(self, definition: ApprovalActionDefinition, proposed_action: dict[str, Any]) -> None:

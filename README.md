@@ -16,7 +16,7 @@ Statuses are based on registered routers, existing tests, and explicit gaps in [
 | CRM records, pipeline, activities, approvals | Working | `backend/app/apps/crm/api/router.py`; `test_crm_rest_api.py` covers tenant-scoped CRUD |
 | CRM mail, SMS, WhatsApp, and calendar providers | Experimental | Mock/placeholder adapters in `app/apps/crm/api/router.py`; Google/Outlook adapters have TODO configuration points |
 | Project Management (boards, tasks, sprints, reports) | Working | `backend/app/apps/project_management/api/router.py`; `test_pms_project_access.py` |
-| AI agents | Experimental | Conversation, approval, and audit routes exist, but `app/ai_agents/api.py` returns `AI_ENGINE_PLACEHOLDER` ("AI engine is not connected yet") |
+| AI agents | Experimental | `POST /ai-agents/{id}/chat` runs an OpenAI tool-calling loop over 44 permission-checked tools when `OPENAI_API_KEY` is set; writes wait for approval; `test_ai_agent_approvals.py` |
 | Background verification | Partial | Vendor/request/check CRUD and signed webhook tests; vendor API submission is recorded, not integrated with a real provider |
 | Workflow engine and notifications | Partial | `workflow_engine.py` and `notifications.py` routers; `test_workflow_engine_depth.py`, `test_notifications.py`; `docs/todo.md` still lists retry workers |
 | SSO and MFA | Partial | OIDC initiate/callback in `sso.py`; `sso.py` returns "SAML not yet implemented"; MFA verification routes exist but rollout policy remains open |

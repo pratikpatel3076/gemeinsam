@@ -86,7 +86,7 @@ Sample response:
 {
   "conversation_id": 10,
   "message_id": 25,
-  "response": "AI engine is not connected yet. Message saved successfully."
+  "response": "Message saved."
 }
 ```
 

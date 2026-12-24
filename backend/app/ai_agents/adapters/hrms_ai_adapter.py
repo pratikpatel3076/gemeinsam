@@ -38,6 +38,14 @@ class HrmsAiAdapter(AiAdapterBase):
             permission_denied("Employee access denied")
         return employee
 
+    def _get_leave_applicant(self, user: User, employee_id: int) -> Employee:
+        """Same rule as POST /leave/apply: apply for yourself, unless you hold leave_manage."""
+        employee = self._get_employee(user, employee_id)
+        own = getattr(user, "employee", None)
+        if not (own and own.id == employee.id) and not self._permission_names(user) & {"*", "leave_manage"}:
+            permission_denied("You can only request leave for yourself")
+        return employee
+
     def get_employee_by_id(self, user: User, input: dict[str, Any]) -> dict[str, Any]:
         employee = self._get_employee(user, int(input["employee_id"]))
         data = model_to_dict(employee)
@@ -108,10 +116,10 @@ class HrmsAiAdapter(AiAdapterBase):
     def generate_letter_draft(self, user: User, input: dict[str, Any]) -> dict[str, Any]:
         employee = self._get_employee(user, int(input["employee_id"]))
         template = self.db.query(DocumentTemplate).filter(DocumentTemplate.template_type.ilike(f"%{input['letter_type']}%"), DocumentTemplate.is_active == True).first()
-        return {"draft": {"employee": model_to_dict(employee, ["id", "employee_id", "first_name", "last_name", "work_email"]), "letter_type": input["letter_type"], "template_id": template.id if template else None, "extra_details": input.get("extra_details", {}), "note": "Draft only. No letter has been issued."}}
+        return {"draft": {"employee_id": employee.id, "employee": model_to_dict(employee, ["id", "employee_id", "first_name", "last_name", "work_email"]), "letter_type": input["letter_type"], "template_id": template.id if template else None, "extra_details": input.get("extra_details", {}), "note": "Draft only. No letter has been issued."}}
 
     def create_leave_request_proposal(self, user: User, input: dict[str, Any]) -> dict[str, Any]:
-        employee = self._get_employee(user, int(input["employee_id"]))
+        employee = self._get_leave_applicant(user, int(input["employee_id"]))
         return {"proposed_action": {**input, "employee_id": employee.id, "requested_by": user.id, "note": "Proposal only. No leave request has been created."}}
 
     def create_attendance_alert_proposal(self, user: User, input: dict[str, Any]) -> dict[str, Any]:
@@ -133,7 +141,7 @@ class HrmsAiAdapter(AiAdapterBase):
 
     def execute_create_leave_request(self, user: User, proposed_action: dict[str, Any]) -> dict[str, Any]:
         input = self._approval_input(proposed_action)
-        employee = self._get_employee(user, int(input["employee_id"]))
+        employee = self._get_leave_applicant(user, int(input["employee_id"]))
         leave_type = self._find_leave_type(str(input["leave_type"]))
         if not leave_type:
             not_found("Leave type not found")
