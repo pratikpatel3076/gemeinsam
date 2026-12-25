@@ -92,7 +92,7 @@ async def parse_resume(
             candidate.job.description,
             skills,
         )
-        candidate.ai_score = score_data.get("score", 0)
+        candidate.ai_score = score_data.get("score")
 
     db.commit()
     return {"parsed_data": parsed_data, "ai_score": candidate.ai_score}

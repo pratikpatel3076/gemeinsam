@@ -22,7 +22,7 @@ AI_AGENT_AUDIT_LOGGING=true
 The dependency is already declared in `backend/requirements.txt`:
 
 ```text
-openai==1.35.10
+openai==1.55.3
 ```
 
 Install backend dependencies if needed:

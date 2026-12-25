@@ -1,7 +1,10 @@
 """AI-powered resume parser using Anthropic Claude."""
 import json
+import logging
 from typing import Optional
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 RESUME_PARSE_PROMPT = """Extract the following information from this resume and return it as a JSON object:
@@ -70,9 +73,9 @@ async def parse_resume(resume_text: str) -> dict:
 
 
 async def score_resume_for_job(resume_data: dict, job_description: str, required_skills: list) -> dict:
-    """Score a resume against a job description."""
+    """Score a resume against a job description. The score is None when the AI gave none."""
     if not settings.ANTHROPIC_API_KEY:
-        return {"score": 50.0, "reasoning": "AI scoring not configured", "matched_skills": [], "missing_skills": []}
+        return {"score": None, "reasoning": "AI scoring not configured", "matched_skills": [], "missing_skills": []}
 
     try:
         import anthropic
@@ -107,7 +110,8 @@ Return ONLY JSON."""
 
         return json.loads(result_text)
     except Exception:
-        return {"score": 50.0, "reasoning": "Scoring failed", "matched_skills": [], "missing_skills": [], "recommendation": "Neutral"}
+        logger.exception("Resume scoring failed")
+        return {"score": None, "reasoning": "Scoring failed", "matched_skills": [], "missing_skills": [], "recommendation": "Neutral"}
 
 
 def _basic_parse(text: str) -> dict:
