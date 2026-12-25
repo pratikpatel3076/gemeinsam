@@ -1,15 +1,18 @@
+import json
 from datetime import date
 from decimal import Decimal
 
+import httpx
 import pytest
 
-from app.ai_agents.models import AiActionApproval
+from app.ai_agents.models import AiActionApproval, AiAgent
 from app.ai_agents.services.registry import AiAgentRegistryService
 from app.ai_agents.tools.ai_tool_execution_service import AiToolExecutionService
 from app.ai_agents.tools.ai_tool_registry_service import AiToolRegistryService
 from app.ai_agents.tools.definitions import ALL_TOOL_DEFINITIONS
 from app.apps.crm.models import CRMLead, CRMTask
 from app.apps.project_management.models import PMSProject, PMSRisk, PMSTask
+from app.core.config import settings
 from app.db.init_db import init_db
 from app.models.document import GeneratedDocument
 from app.models.employee import Employee
@@ -270,3 +273,63 @@ def test_leave_manage_can_request_leave_for_someone_else(client, db, staff):
     response = _approve(client, "hr@gemeinsam.example", "HR@123456", result["approval_id"])
     assert response.json()["status"] == "approved", response.text
     assert db.query(LeaveRequest).filter(LeaveRequest.employee_id == other.id).count() == 1
+
+
+def _openai_reply(finish_reason, **message):
+    return {
+        "id": "chatcmpl-test",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-4.1-mini",
+        "choices": [{"index": 0, "finish_reason": finish_reason, "message": {"role": "assistant", **message}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+    }
+
+
+def test_chat_proposes_a_task_that_is_created_only_after_approval(client, db, superuser_headers, monkeypatch):
+    AiToolRegistryService(db).ensure_seed_data()
+    agent = db.query(AiAgent).filter(AiAgent.code == "pms_task_planning").one()
+    project = _project(db)
+    tasks = db.query(PMSTask.title, PMSTask.description).filter(PMSTask.project_id == project.id)
+
+    arguments = json.dumps({"project_id": project.id, "title": "Write tests", "description": "Cover the chat route"})
+    tool_call = {
+        "id": "call_1",
+        "type": "function",
+        "function": {"name": "pms_create_task_draft", "arguments": arguments},
+    }
+    replies = [
+        _openai_reply("tool_calls", content=None, tool_calls=[tool_call]),
+        _openai_reply("stop", content="The task is ready for your approval."),
+    ]
+    sent = []
+
+    # Only the network is faked. The real OpenAI SDK runs, so an SDK that cannot start fails this test.
+    def fake_network(_transport, request):
+        assert request.url.path.endswith("/chat/completions"), request.url
+        sent.append(json.loads(request.read()))
+        return httpx.Response(200, json=replies[len(sent) - 1])
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", fake_network)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "test-key")
+
+    chat = client.post(
+        f"/api/v1/ai-agents/{agent.id}/chat",
+        headers=superuser_headers,
+        json={"message": "Add a task to write tests"},
+    )
+    assert chat.status_code == 200, chat.text
+    body = chat.json()
+    assert body["success"] is True, body
+    assert body["message"] == "The task is ready for your approval."
+    assert "pms_create_task_draft" in [tool["function"]["name"] for tool in sent[0]["tools"]]
+    assert (sent[1]["messages"][-1]["role"], sent[1]["messages"][-1]["tool_call_id"]) == ("tool", "call_1")
+    assert len(body["approvals"]) == 1
+    assert tasks.all() == [], "chat must not create the task before approval"
+
+    approved = client.post(
+        f"/api/v1/ai-agents/approvals/{body['approvals'][0]['approval_id']}/approve",
+        headers=superuser_headers,
+    )
+    assert approved.json()["status"] == "approved", approved.text
+    assert tasks.all() == [("Write tests", "Cover the chat route")]
