@@ -115,7 +115,7 @@ class Settings(BaseSettings):
     AI_AGENT_ENABLE_STREAMING: bool = False
     AI_AGENT_AUDIT_LOGGING: bool = True
     ANTHROPIC_API_KEY: str = ""
-    ANTHROPIC_MODEL: str = "claude-sonnet-4-20250514"
+    ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
 
     # CORS
     BACKEND_CORS_ORIGINS: Union[List[str], str] = ["http://localhost:5173", "http://localhost:3000"]

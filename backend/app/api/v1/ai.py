@@ -22,8 +22,8 @@ async def chat_with_assistant(
     db: Session = Depends(get_db),
     current_user: User = Depends(RequirePermission("ai_assistant")),
 ):
-    response = await hr_assistant.get_hr_response(data.message, data.history, db=db, current_user=current_user)
-    return {"response": response, "model": "claude", "grounded": True}
+    response, model = await hr_assistant.get_hr_response(data.message, data.history, db=db, current_user=current_user)
+    return {"response": response, "model": model, "grounded": True}
 
 
 # ── Policy Q&A ────────────────────────────────────────────────────────────────
@@ -175,10 +175,11 @@ async def generate_helpdesk_reply(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    suggested_reply = await hr_assistant.suggest_helpdesk_reply(ticket.subject, ticket.description)
+    suggested_reply, model = await hr_assistant.suggest_helpdesk_reply(ticket.subject, ticket.description)
 
-    # Save the suggestion
-    ticket.ai_suggested_reply = suggested_reply
-    db.commit()
+    # Save the suggestion only if the AI wrote it
+    if model:
+        ticket.ai_suggested_reply = suggested_reply
+        db.commit()
 
-    return {"suggested_reply": suggested_reply}
+    return {"suggested_reply": suggested_reply, "model": model}

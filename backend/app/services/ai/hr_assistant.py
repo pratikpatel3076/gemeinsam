@@ -1,7 +1,10 @@
 """AI HR Assistant with Claude API and HRMS database context."""
-from typing import List, Optional
+import logging
+from typing import List, Optional, Tuple
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 SYSTEM_PROMPT = """You are an expert HR assistant inside an HRMS system.
@@ -19,10 +22,11 @@ async def get_hr_response(
     company_context: Optional[str] = None,
     db=None,
     current_user=None,
-) -> str:
+) -> Tuple[str, Optional[str]]:
+    """Return the answer and the model that wrote it. The model is None for a canned answer."""
     db_context = _build_db_context(db, current_user) if db is not None else ""
     if not settings.ANTHROPIC_API_KEY:
-        return _get_rule_based_response(message, db_context)
+        return _get_rule_based_response(message, db_context), None
 
     try:
         import httpx
@@ -42,6 +46,9 @@ async def get_hr_response(
             for item in (conversation_history or [])
             if item.get("role") in {"user", "assistant"} and item.get("content")
         ][-8:]
+        # The API rejects a conversation that opens with an assistant message, such as the page's greeting.
+        while messages and messages[0]["role"] != "user":
+            messages.pop(0)
         messages.append({"role": "user", "content": message})
 
         async with httpx.AsyncClient(timeout=30) as client:
@@ -53,7 +60,7 @@ async def get_hr_response(
                     "content-type": "application/json",
                 },
                 json={
-                    "model": getattr(settings, "ANTHROPIC_MODEL", "claude-sonnet-4-20250514"),
+                    "model": settings.ANTHROPIC_MODEL,
                     "max_tokens": 1024,
                     "system": system,
                     "messages": messages,
@@ -64,9 +71,11 @@ async def get_hr_response(
 
         blocks = payload.get("content") or []
         text = "\n".join(block.get("text", "") for block in blocks if block.get("type") == "text").strip()
-        return text or _get_rule_based_response(message, db_context)
+        if text:
+            return text, settings.ANTHROPIC_MODEL
     except Exception:
-        return _get_rule_based_response(message, db_context)
+        logger.exception("HR assistant AI call failed")
+    return _get_rule_based_response(message, db_context), None
 
 
 def _build_db_context(db, current_user) -> str:
@@ -162,7 +171,7 @@ async def answer_policy_question(question: str, policy_documents: List[dict]) ->
                     "content-type": "application/json",
                 },
                 json={
-                    "model": getattr(settings, "ANTHROPIC_MODEL", "claude-sonnet-4-20250514"),
+                    "model": settings.ANTHROPIC_MODEL,
                     "max_tokens": 1024,
                     "system": f"Answer only from these company policies:\n\n{policy_context}",
                     "messages": [{"role": "user", "content": question}],
@@ -172,12 +181,14 @@ async def answer_policy_question(question: str, policy_documents: List[dict]) ->
             payload = response.json()
         return "\n".join(block.get("text", "") for block in payload.get("content", []) if block.get("type") == "text").strip()
     except Exception:
+        logger.exception("Policy question AI call failed")
         return "Unable to process policy query at this time. Please contact HR."
 
 
-async def suggest_helpdesk_reply(ticket_subject: str, ticket_description: str) -> str:
+async def suggest_helpdesk_reply(ticket_subject: str, ticket_description: str) -> Tuple[str, Optional[str]]:
+    """Return the reply and the model that wrote it. The model is None for a canned reply."""
     if not settings.ANTHROPIC_API_KEY:
-        return _default_helpdesk_reply(ticket_subject)
+        return _default_helpdesk_reply(ticket_subject), None
 
     try:
         import httpx
@@ -191,7 +202,7 @@ async def suggest_helpdesk_reply(ticket_subject: str, ticket_description: str) -
                     "content-type": "application/json",
                 },
                 json={
-                    "model": getattr(settings, "ANTHROPIC_MODEL", "claude-sonnet-4-20250514"),
+                    "model": settings.ANTHROPIC_MODEL,
                     "max_tokens": 512,
                     "system": "Write a professional, empathetic HR helpdesk reply. Keep it concise and actionable.",
                     "messages": [{
@@ -203,9 +214,11 @@ async def suggest_helpdesk_reply(ticket_subject: str, ticket_description: str) -
             response.raise_for_status()
             payload = response.json()
         text = "\n".join(block.get("text", "") for block in payload.get("content", []) if block.get("type") == "text").strip()
-        return text or _default_helpdesk_reply(ticket_subject)
+        if text:
+            return text, settings.ANTHROPIC_MODEL
     except Exception:
-        return _default_helpdesk_reply(ticket_subject)
+        logger.exception("Helpdesk reply AI call failed")
+    return _default_helpdesk_reply(ticket_subject), None
 
 
 def _default_helpdesk_reply(subject: str) -> str:
