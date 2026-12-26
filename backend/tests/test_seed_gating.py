@@ -1,3 +1,8 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from app.apps.crm.models import CRMLead
@@ -6,9 +11,11 @@ from app.core.security import verify_password
 from app.db.init_db import DEMO_USERS, init_db
 from app.models.user import Role, User
 from scripts.create_admin import create_admin, validate_admin_password
+from scripts.init_schema import main as init_schema
 
 
 DEMO_EMAIL = DEMO_USERS[0]["email"]
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _configure(monkeypatch, environment="development", seed_demo=False):
@@ -79,3 +86,36 @@ def test_create_admin_enforces_password_policy(monkeypatch, db):
 
     with pytest.raises(ValueError, match="already exists"):
         create_admin(db, "ops@example.com", "AnotherStrong#2026")
+
+
+def test_create_admin_script_runs_on_a_fresh_database(tmp_path):
+    """Run the script in its own process, as the README tells people to.
+
+    Inside pytest every model is already imported, which hides a script that
+    forgets to load them.
+    """
+    url = f"sqlite:///{tmp_path / 'fresh.sqlite3'}"
+    assert init_schema(["--database-url", url]) == 0
+
+    result = subprocess.run(
+        [sys.executable, "scripts/create_admin.py"],
+        cwd=BACKEND_ROOT,
+        env={
+            **os.environ,
+            "ENVIRONMENT": "production",
+            "DATABASE_URL": url,
+            "SECRET_KEY": "s" * 40,
+            "REFRESH_SECRET_KEY": "r" * 40,
+            "ENCRYPTION_KEY": "e" * 40,
+            "BACKEND_CORS_ORIGINS": '["https://hrms.example.com"]',
+            "ADMIN_EMAIL": "ops@example.com",
+            "ADMIN_PASSWORD": "StrongAdmin#2026",
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Created superuser ops@example.com" in result.stdout
+    assert "StrongAdmin#2026" not in result.stdout + result.stderr

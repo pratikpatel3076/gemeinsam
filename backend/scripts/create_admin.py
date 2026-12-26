@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sqlalchemy.orm import Session  # noqa: E402
 
+import app.db.base  # noqa: E402,F401  (loads every model, or User's relationships fail)
 from app.core.security import get_password_hash  # noqa: E402
 from app.models.user import Role, User  # noqa: E402
 
