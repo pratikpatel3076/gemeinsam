@@ -8,7 +8,7 @@ import { aiApi } from "@/services/api";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { role: "user" | "assistant"; content: string; canned?: boolean };
 
 export default function AIAssistantPage() {
   usePageTitle("AI Assistant");
@@ -18,9 +18,10 @@ export default function AIAssistantPage() {
   ]);
 
   const chat = useMutation({
-    mutationFn: (text: string) => aiApi.chat(text, messages.map((m) => ({ role: m.role, content: m.content }))),
+    mutationFn: ({ text, history }: { text: string; history: Message[] }) =>
+      aiApi.chat(text, history.map((m) => ({ role: m.role, content: m.content }))),
     onSuccess: (response) => {
-      setMessages((items) => [...items, { role: "assistant", content: response.data.response }]);
+      setMessages((items) => [...items, { role: "assistant", content: response.data.response, canned: !response.data.model }]);
     },
     onError: () => toast({ title: "AI assistant failed", description: "Check AI API key/configuration.", variant: "destructive" }),
   });
@@ -31,7 +32,8 @@ export default function AIAssistantPage() {
     if (!text) return;
     setMessages((items) => [...items, { role: "user", content: text }]);
     setMessage("");
-    chat.mutate(text);
+    // The API adds the new question itself, so send only the messages before it.
+    chat.mutate({ text, history: messages });
   }
 
   return (
@@ -54,6 +56,7 @@ export default function AIAssistantPage() {
                 {item.role === "assistant" && <Bot className="mt-1 h-5 w-5 text-primary" />}
                 <div className={`max-w-[780px] rounded-lg p-3 text-sm ${item.role === "user" ? "bg-primary text-primary-foreground" : "border bg-background"}`}>
                   {item.content}
+                  {item.canned && <p className="mt-2 text-xs text-muted-foreground">Standard answer, not AI</p>}
                 </div>
                 {item.role === "user" && <UserRound className="mt-1 h-5 w-5 text-muted-foreground" />}
               </div>
