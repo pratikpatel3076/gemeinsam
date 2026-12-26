@@ -437,7 +437,7 @@ def org_chart(
         query = query.filter(Position.location_id == location_id)
     if grade_band_id:
         query = query.filter(Position.grade_band_id == grade_band_id)
-    positions = query.order_by(Position.manager_position_id.nullsfirst(), Position.position_code).all()
+    positions = query.order_by(Position.manager_position_id.isnot(None), Position.manager_position_id, Position.position_code).all()
 
     employee_ids = [item.incumbent_employee_id for item in positions if item.incumbent_employee_id]
     employees = {

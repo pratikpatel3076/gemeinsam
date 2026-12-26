@@ -78,4 +78,4 @@ def list_certifications(employee_id: int | None = Query(None), db: Session = Dep
         query = query.filter(LearningCertification.employee_id == employee_id)
     elif current_user.employee and not current_user.is_superuser:
         query = query.filter(LearningCertification.employee_id == current_user.employee.id)
-    return query.order_by(LearningCertification.expires_on.asc().nullslast()).limit(200).all()
+    return query.order_by(LearningCertification.expires_on.is_(None), LearningCertification.expires_on.asc()).limit(200).all()

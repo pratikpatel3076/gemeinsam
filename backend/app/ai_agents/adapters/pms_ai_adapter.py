@@ -20,7 +20,7 @@ class PmsAiAdapter(AiAdapterBase):
         query = self.db.query(PMSTask).filter(PMSTask.project_id == project.id, PMSTask.deleted_at == None)
         if input.get("status"):
             query = query.filter(PMSTask.status == input["status"])
-        rows = query.order_by(PMSTask.rank.asc().nullslast(), PMSTask.created_at.desc()).limit(200).all()
+        rows = query.order_by(PMSTask.rank.is_(None), PMSTask.rank.asc(), PMSTask.created_at.desc()).limit(200).all()
         return {"tasks": [model_to_dict(row) for row in rows], "count": len(rows)}
 
     def get_delayed_tasks(self, user: User, input: dict[str, Any]) -> dict[str, Any]:
@@ -36,7 +36,7 @@ class PmsAiAdapter(AiAdapterBase):
 
     def get_milestones(self, user: User, input: dict[str, Any]) -> dict[str, Any]:
         project = get_project_for_action(self.db, int(input["project_id"]), user, "browse")
-        rows = self.db.query(PMSMilestone).filter(PMSMilestone.project_id == project.id).order_by(PMSMilestone.due_date.asc().nullslast()).limit(100).all()
+        rows = self.db.query(PMSMilestone).filter(PMSMilestone.project_id == project.id).order_by(PMSMilestone.due_date.is_(None), PMSMilestone.due_date.asc()).limit(100).all()
         return {"milestones": [model_to_dict(row) for row in rows]}
 
     def get_project_comments(self, user: User, input: dict[str, Any]) -> dict[str, Any]:

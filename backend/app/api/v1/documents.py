@@ -83,7 +83,7 @@ def create_template(data: DocumentTemplateCreate, db: Session = Depends(get_db),
 
 @router.get("/policies", response_model=list[CompanyPolicySchema])
 def list_policies(db: Session = Depends(get_db), current_user: User = Depends(RequirePermission("company_view"))):
-    return db.query(CompanyPolicy).order_by(CompanyPolicy.updated_at.desc().nullslast(), CompanyPolicy.created_at.desc()).all()
+    return db.query(CompanyPolicy).order_by(CompanyPolicy.updated_at.is_(None), CompanyPolicy.updated_at.desc(), CompanyPolicy.created_at.desc()).all()
 
 
 @router.post("/policies", response_model=CompanyPolicySchema, status_code=status.HTTP_201_CREATED)

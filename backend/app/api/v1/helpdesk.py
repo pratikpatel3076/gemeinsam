@@ -297,7 +297,7 @@ def list_knowledge_articles(
         query = query.filter(HelpdeskKnowledgeArticle.category_id == category_id)
     if published_only:
         query = query.filter(HelpdeskKnowledgeArticle.is_published == True)
-    return query.order_by(HelpdeskKnowledgeArticle.updated_at.desc().nullslast(), HelpdeskKnowledgeArticle.created_at.desc()).limit(200).all()
+    return query.order_by(HelpdeskKnowledgeArticle.updated_at.is_(None), HelpdeskKnowledgeArticle.updated_at.desc(), HelpdeskKnowledgeArticle.created_at.desc()).limit(200).all()
 
 
 @router.post("/knowledge", response_model=HelpdeskKnowledgeArticleSchema, status_code=201)

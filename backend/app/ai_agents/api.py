@@ -317,7 +317,7 @@ def list_conversations(
         query = query.filter(AiConversation.related_entity_id == related_entity_id)
     if status:
         query = query.filter(AiConversation.status == status)
-    return query.order_by(AiConversation.updated_at.desc().nullslast(), AiConversation.created_at.desc()).limit(100).all()
+    return query.order_by(AiConversation.updated_at.is_(None), AiConversation.updated_at.desc(), AiConversation.created_at.desc()).limit(100).all()
 
 
 @router.post("/tools/test", response_model=AiToolExecutionResponse)
