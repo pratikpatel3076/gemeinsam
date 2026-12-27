@@ -930,7 +930,7 @@ class PayrollComponent(Base):
     record_id = Column(Integer, ForeignKey("payroll_records.id", ondelete="CASCADE"), nullable=False)
     component_id = Column(Integer, ForeignKey("salary_components.id", ondelete="SET NULL"), nullable=True)
     component_name = Column(String(100))
-    component_type = Column(String(20))
+    component_type = Column(String(50))
     amount = Column(Numeric(12, 2), default=0)
     source_type = Column(String(50))
     source_id = Column(Integer)

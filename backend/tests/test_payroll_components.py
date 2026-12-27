@@ -79,3 +79,33 @@ def test_payroll_run_persists_component_lines_and_rich_payslip(client, db):
     assert any(item["component_name"] == "PF Employer" for item in data["employer_contributions"])
     assert any(item["component_name"] == "Approved Reimbursements" for item in data["reimbursements"])
     assert Decimal(str(data["ytd"]["net_salary"])) == Decimal(str(data["net_salary"]))
+
+
+def test_payroll_lines_fit_their_database_columns(client, db):
+    """MySQL rejects text longer than its column. SQLite ignores the limit."""
+    init_db(db)
+    admin_headers = _login(client, "admin@gemeinsam.example", "Admin@123456")
+    employee = db.query(Employee).filter(Employee.employee_id == "DEMO-EMP-001").first()
+    db.add(EmployeeSalary(
+        employee_id=employee.id,
+        ctc=Decimal("600000"),
+        basic=Decimal("20000"),
+        hra=Decimal("10000"),
+        effective_from=date(2026, 5, 1),
+        is_active=True,
+    ))
+    db.commit()
+    _seed_attendance_for_weekdays(db, employee.id, 5, 2026)
+
+    run = client.post("/api/v1/payroll/run", json={"month": 5, "year": 2026}, headers=admin_headers)
+    assert run.status_code == 201, run.text
+
+    lines = db.query(PayrollComponent).all()
+    assert "PF Employer" in {line.component_name for line in lines}
+    too_long = {
+        (column.name, value)
+        for line in lines
+        for column in PayrollComponent.__table__.columns
+        if isinstance(value := getattr(line, column.name), str) and len(value) > (column.type.length or len(value))
+    }
+    assert too_long == set()
