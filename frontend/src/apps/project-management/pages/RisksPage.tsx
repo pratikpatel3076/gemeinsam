@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn, formatDate, statusColor } from "@/lib/utils";
+import { apiErrorText, cn, formatDate, statusColor } from "@/lib/utils";
 import { pmsUsersAPI, projectsAPI, risksAPI, tasksAPI } from "../services/api";
 import type { CreateRiskInput, PMSMentionUser, PMSProject, PMSRisk, PMSTask } from "../types";
 
@@ -70,7 +70,7 @@ export default function RisksPage() {
         const initialProjectId = Number(projectId || projectItems[0]?.id || 0);
         setForm((current) => ({ ...current, project_id: initialProjectId }));
       })
-      .catch((err) => setError(err?.response?.data?.detail || "Unable to load risk register filters."));
+      .catch((err) => setError(apiErrorText(err, "Unable to load risk register filters.")));
   }, [projectId]);
 
   useEffect(() => {
@@ -78,7 +78,7 @@ export default function RisksPage() {
     setError(null);
     risksAPI.list(filters)
       .then(setRisks)
-      .catch((err) => setError(err?.response?.data?.detail || "Unable to load risks."))
+      .catch((err) => setError(apiErrorText(err, "Unable to load risks.")))
       .finally(() => setLoading(false));
   }, [filters]);
 
@@ -148,7 +148,7 @@ export default function RisksPage() {
       setRisks(data);
       resetForm();
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Unable to save risk.");
+      setError(apiErrorText(err, "Unable to save risk."));
     } finally {
       setSaving(false);
     }

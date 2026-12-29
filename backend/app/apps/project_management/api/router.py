@@ -4016,7 +4016,7 @@ def search_pms_users(
     q: str = Query("", max_length=120),
     projectId: int = Query(None),
     taskId: int = Query(None),
-    limit: int = Query(10, ge=1, le=25),
+    limit: int = Query(10, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

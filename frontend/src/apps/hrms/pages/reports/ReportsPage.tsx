@@ -105,16 +105,17 @@ function OverviewDashboard() {
   const attendance = useQuery({ queryKey: ["reports-attendance-trend"], queryFn: () => reportsApi.attendanceTrend().then((r) => r.data), staleTime: STALE_TIME });
   const leave = useQuery({ queryKey: ["reports-leave-trend"], queryFn: () => reportsApi.leaveTrend().then((r) => r.data), staleTime: STALE_TIME });
   const payroll = useQuery({ queryKey: ["reports-payroll-summary"], queryFn: () => reportsApi.payrollSummary().then((r) => r.data), staleTime: STALE_TIME });
-  const attrition = Number(dashboard.data?.attrition_rate || 0);
-  const attritionClass = attrition > 5 ? "text-red-600 bg-red-50" : attrition >= 2 ? "text-yellow-700 bg-yellow-50" : "text-green-700 bg-green-50";
+  // The API does not send every figure yet: show a dash, not a zero that looks real.
+  const attrition: number | null = dashboard.data?.attrition_rate ?? null;
+  const attritionClass = attrition === null ? "text-muted-foreground bg-muted" : attrition > 5 ? "text-red-600 bg-red-50" : attrition >= 2 ? "text-yellow-700 bg-yellow-50" : "text-green-700 bg-green-50";
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi title="Total Employees" value={dashboard.data?.headcount ?? 0} icon={Users} className="bg-blue-50 text-blue-700" loading={dashboard.isLoading} />
-        <Kpi title="Active Employees" value={dashboard.data?.active_count ?? 0} icon={UserCheck} className="bg-green-50 text-green-700" loading={dashboard.isLoading} />
-        <Kpi title="New Hires This Month" value={dashboard.data?.new_hires_this_month ?? 0} icon={UserPlus} className="bg-purple-50 text-purple-700" loading={dashboard.isLoading} />
-        <Kpi title="Attrition Rate" value={`${attrition.toFixed(1)}%`} icon={BarChart3} className={attritionClass} loading={dashboard.isLoading} />
+        <Kpi title="Total Employees" value={dashboard.data?.headcount?.total ?? 0} icon={Users} className="bg-blue-50 text-blue-700" loading={dashboard.isLoading} />
+        <Kpi title="Active Employees" value={dashboard.data?.headcount?.active ?? 0} icon={UserCheck} className="bg-green-50 text-green-700" loading={dashboard.isLoading} />
+        <Kpi title="New Hires This Month" value={dashboard.data?.new_hires_this_month ?? "—"} icon={UserPlus} className="bg-purple-50 text-purple-700" loading={dashboard.isLoading} />
+        <Kpi title="Attrition Rate" value={attrition === null ? "—" : `${attrition.toFixed(1)}%`} icon={BarChart3} className={attritionClass} loading={dashboard.isLoading} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">

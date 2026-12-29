@@ -195,3 +195,23 @@ def test_only_admin_can_create_login_users(client, db):
     }, headers=admin_headers)
     assert created.status_code == 201
     assert created.json()["email"] == "newuser@gemeinsam.example"
+
+
+@pytest.mark.parametrize("module", ["hrms", "crm", "project_management"])
+def test_superuser_can_sign_in_to_every_app(client, superuser_token, module):
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "testadmin@test.com", "password": "Admin@123456", "module": module},
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_ordinary_accounts_stay_in_their_own_app(client, db):
+    init_db(db)
+    hr = {"email": "hr@gemeinsam.example", "password": "HR@123456"}
+    sales = {"email": "executive@gemeinsam.example", "password": "Password@123"}
+    allowed = {("hrms", 0), ("crm", 1)}
+    for module in ("hrms", "crm", "project_management"):
+        for index, account in enumerate((hr, sales)):
+            response = client.post("/api/v1/auth/login", json={**account, "module": module})
+            assert response.status_code == (200 if (module, index) in allowed else 403), (module, account["email"])

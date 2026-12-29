@@ -100,8 +100,8 @@ function isHrmsRole(role?: string | null, isSuperuser = false) {
   return isSuperuser || ["super_admin", "admin", "hr_manager", "hr_admin", "hr", "ceo", "founder", "director", "executive", "manager", "team_lead", "department_head", "employee"].includes(value);
 }
 
-function isCrmRole(role?: string | null) {
-  return [
+function isCrmRole(role?: string | null, isSuperuser = false) {
+  return isSuperuser || [
     "crm_super_admin",
     "crm_org_admin",
     "crm_sales_manager",
@@ -112,8 +112,8 @@ function isCrmRole(role?: string | null) {
   ].includes(normalizeRole(role));
 }
 
-function isProjectManagementRole(role?: string | null) {
-  return [
+function isProjectManagementRole(role?: string | null, isSuperuser = false) {
+  return isSuperuser || [
     "pms_super_admin",
     "pms_org_admin",
     "pms_project_manager",
@@ -397,11 +397,11 @@ export function getRoleNav(role?: string | null, isSuperuser = false, pathname =
   const activeModule = getActiveModule(pathname);
 
   if (activeModule === "crm") {
-    return installedApps.includes("crm") && isCrmRole(role) ? crmNav : [];
+    return installedApps.includes("crm") && isCrmRole(role, isSuperuser) ? crmNav : [];
   }
 
   if (activeModule === "project_management") {
-    return installedApps.includes("project_management") && isProjectManagementRole(role) ? projectManagementNav : [];
+    return installedApps.includes("project_management") && isProjectManagementRole(role, isSuperuser) ? projectManagementNav : [];
   }
 
   if (activeModule === "ai_agents") {
@@ -413,10 +413,10 @@ export function getRoleNav(role?: string | null, isSuperuser = false, pathname =
     if (installedApps.includes("hrms") && isHrmsRole(role, isSuperuser)) {
       suiteNav.push({ label: "Gemeinsam HRMS", icon: Building2, to: "/hrms", group: "Applications", exact: true });
     }
-    if (installedApps.includes("crm") && isCrmRole(role)) {
+    if (installedApps.includes("crm") && isCrmRole(role, isSuperuser)) {
       suiteNav.push({ label: "Gemeinsam CRM", icon: Briefcase, to: "/crm", group: "Applications", exact: true });
     }
-    if (installedApps.includes("project_management") && isProjectManagementRole(role)) {
+    if (installedApps.includes("project_management") && isProjectManagementRole(role, isSuperuser)) {
       suiteNav.push({ label: "Gemeinsam PMS", icon: Target, to: "/pms", group: "Applications", exact: true });
     }
     suiteNav.push({ label: "AI Agents", icon: Sparkles, to: "/ai-agents", group: "Applications", badge: "AI", exact: true });
@@ -474,8 +474,8 @@ export function canAccessRoute(pathname: string, role?: string | null, isSuperus
   if (pathname === "/") return true;
   if (pathname.startsWith("/ai-agents")) return true;
   if (pathname === "/hrms") return isHrmsRole(role, isSuperuser);
-  if (pathname.startsWith("/crm")) return isCrmRole(role);
-  if (pathname.startsWith("/pms")) return isProjectManagementRole(role);
+  if (pathname.startsWith("/crm")) return isCrmRole(role, isSuperuser);
+  if (pathname.startsWith("/pms")) return isProjectManagementRole(role, isSuperuser);
   if (pathname.startsWith("/hrms/") && !isHrmsRole(role, isSuperuser)) return false;
   const normalizedPathname = pathname.startsWith("/hrms/")
     ? pathname.replace(/^\/hrms/, "")

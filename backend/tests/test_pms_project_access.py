@@ -1432,3 +1432,10 @@ def test_market_gap_api_additions_for_sprints_dependencies_filters_and_reports(d
 
     activity = list_project_activity(project.id, task_id=None, limit=20, db=db, current_user=manager)
     assert any(item.action == "dependency.added" for item in activity)
+
+
+def test_risk_register_can_load_its_full_owner_list(client, superuser_headers):
+    response = client.get(
+        "/api/v1/project-management/users/search", params={"limit": 100}, headers=superuser_headers
+    )
+    assert response.status_code == 200, response.text

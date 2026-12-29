@@ -74,7 +74,8 @@ def _normalize_module(module: str | None) -> str | None:
 
 def _ensure_module_login_allowed(user: User, module: str | None) -> None:
     module_key = _normalize_module(module)
-    if not module_key:
+    # Superusers already pass every API permission check, whichever app it is in.
+    if not module_key or user.is_superuser:
         return
     role_name = user.role.name if user.role else None
     if role_name not in MODULE_ROLE_MAP[module_key]:
